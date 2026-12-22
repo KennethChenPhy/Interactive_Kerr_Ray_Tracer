@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import subprocess
 from pathlib import Path
 
@@ -53,45 +52,19 @@ _lib_error = None
 _gpu_info = None
 
 
-def detect_cuda_arch() -> str:
-    """CUDA architecture of the GPU on this machine, such as sm_121."""
-    override = os.environ.get("CUDA_ARCH", "").strip()
-    if override:
-        return override
-    try:
-        output = subprocess.check_output(
-            ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
-            text=True,
-        )
-    except Exception as exc:
-        raise RuntimeError("CUDA architecture could not be detected") from exc
-    cap = output.strip().splitlines()[0].strip() if output.strip() else ""
-    major, dot, minor = cap.partition(".")
-    if not dot or not major.isdigit() or not minor.isdigit():
-        raise RuntimeError(f"CUDA architecture could not be detected from {cap!r}")
-    return f"sm_{major}{minor}"
-
-
-def _built_arch() -> str:
-    if not _ARCH_PATH.exists():
-        return ""
-    return _ARCH_PATH.read_text(encoding="utf-8").strip()
-
-
 def build_cuda_library(force: bool = False) -> Path:
     src = _CUDA_DIR / "kerr_geodesic.cu"
-    arch = detect_cuda_arch()
     stale = (
         force
         or not _LIB_PATH.exists()
-        or _built_arch() != arch
+        or not _ARCH_PATH.exists()
         or (src.exists() and src.stat().st_mtime > _LIB_PATH.stat().st_mtime)
     )
     if not stale:
         return _LIB_PATH
-    env = os.environ.copy()
-    env["CUDA_ARCH"] = arch
-    subprocess.check_call(["bash", str(_BUILD_SH)], cwd=str(_CUDA_DIR), env=env)
+    subprocess.check_call(["bash", str(_BUILD_SH)], cwd=str(_CUDA_DIR))
+    if not _LIB_PATH.exists():
+        raise RuntimeError("CUDA library was not built for this GPU and nvcc")
     return _LIB_PATH
 
 

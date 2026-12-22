@@ -70,6 +70,9 @@ cuda:
 	else \
 	  echo "nvcc was not found. Preview tracing will fall back to Gyoto."; \
 	fi
+	@if [ ! -f $(ROOT)/bhencoder/cuda/libkerr_geodesic.so ]; then \
+	  echo "CUDA tracer was not built. Preview tracing will fall back to Gyoto."; \
+	fi
 
 run:
 	cd $(ROOT) && \
