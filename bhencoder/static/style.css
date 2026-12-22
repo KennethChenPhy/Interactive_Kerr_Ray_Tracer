@@ -1,0 +1,67 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1020;
+  --panel: #141b2d;
+  --ink: #e8eefc;
+  --muted: #93a0bd;
+  --accent: #7cc4ff;
+  --line: #2a3654;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", sans-serif; }
+header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 20px; }
+header p { margin: 2px 0 0; color: var(--muted); }
+#status { color: var(--accent); }
+main { display: grid; grid-template-columns: 1fr 380px; height: calc(100% - 68px); }
+#viewport { min-height: 420px; background: #061e42; }
+aside { overflow: auto; padding: 12px; background: var(--panel); border-left: 1px solid var(--line); }
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; margin-top: 4px; }
+#spectrumView { width: 100%; height: auto; }
+#outputView { width: 100%; aspect-ratio: 1 / 1; cursor: crosshair; }
+#spectrumNote { margin: 6px 0 8px; color: var(--muted); min-height: 2.2em; }
+figure { margin: 0; }
+figcaption { color: var(--muted); margin-bottom: 4px; }
+canvas { width: 100%; image-rendering: pixelated; background: #070b14; border: 1px solid var(--line); }
+label, fieldset { display: block; margin: 8px 0; }
+.grid { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+.grid label { display: flex; flex-direction: column; gap: 3px; }
+fieldset { border: 1px solid var(--line); padding: 8px; }
+fieldset label { display: inline-flex; gap: 4px; margin-right: 6px; }
+input[type="number"] { width: 11.5rem; max-width: 100%; background: #0d1424; color: var(--ink); border: 1px solid var(--line); padding: 3px 6px; }
+fieldset input[type="number"] { width: 7.5rem; }
+input[type="range"], button { width: 100%; }
+button { background: #1d4e89; color: white; border: 0; padding: 8px; cursor: pointer; }
+button:hover { background: #2767b0; }
+#message { color: var(--muted); min-height: 2.5em; }
+#resetPosBtn { margin: 0 0 8px; }
+#figure2Btn { margin: 0 0 8px; }
+#figure3Btn { margin: 0 0 8px; }
+#figure2Btn[aria-pressed="false"],
+#figure3Btn[aria-pressed="false"] { background: #243656; }
+#lookHoleBtn { margin: 0 0 8px; }
+#coordsBtn { margin: 0 0 8px; }
+#coordsBtn[aria-pressed="false"] { background: #243656; }
+.calc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+#startBtn, #stopBtn { margin: 0; }
+#stopBtn { background: #8a3140; }
+#stopBtn:hover { background: #a33d4e; }
+button:disabled { opacity: 0.45; cursor: default; }
+button:disabled:hover { background: #1d4e89; }
+#stopBtn:disabled:hover { background: #8a3140; }
+.progress-wrap { margin: 8px 0 10px; }
+.progress-label { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
+#calcBar { width: 100%; height: 14px; accent-color: #7cc4ff; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; height: auto; }
+  #viewport { height: 55vh; }
+}

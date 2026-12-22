@@ -1,0 +1,183 @@
+/* config.h.in.  Generated from configure.ac by autoheader.  */
+
+/* Absolute path to the addr2line executable if the Boost.Stacktrace backend
+   is addr2line */
+#undef BOOST_STACKTRACE_ADDR2LINE_LOCATION
+
+/* Whether Boost.Stacktrace should be linked */
+#undef BOOST_STACKTRACE_LINK
+
+/* Use Boost.Stacktrace addr2line backend */
+#undef BOOST_STACKTRACE_USE_ADDR2LINE
+
+/* Use Boost.Stacktrace backtrace backend */
+#undef BOOST_STACKTRACE_USE_BACKTRACE
+
+/* Enable debugging information gathering code for putative speed gain */
+#undef GYOTO_DEBUG_ENABLED
+
+/* Suffix for Gyoto plug-ins */
+#undef GYOTO_PLUGIN_SFX
+
+/* Define to 1 if size_t and unsigned long are the same */
+#undef GYOTO_SIZE__T_IS_UNSIGNED_LONG
+
+/* Gyoto ABI version */
+#undef GYOTO_SOVERS
+
+/* Define to 1 if you have aeae */
+#undef GYOTO_USE_AEAE
+
+/* Define to 1 if you have arblib */
+#undef GYOTO_USE_ARBLIB
+
+/* Define to 1 if you have cfitsio */
+#undef GYOTO_USE_CFITSIO
+
+/* Define to 1 if you have eigen */
+#undef GYOTO_USE_EIGEN
+
+/* Define to 1 if you have flint */
+#undef GYOTO_USE_FLINT
+
+/* Define to 1 if you have udunits */
+#undef GYOTO_USE_UDUNITS
+
+/* Define to 1 if you have xerces */
+#undef GYOTO_USE_XERCES
+
+/* Define to 1 if you have the <backtrace.h> header file. */
+#undef HAVE_BACKTRACE_H
+
+/* Defined if the requested minimum BOOST version is satisfied */
+#undef HAVE_BOOST
+
+/* Define to 1 if you have <boost/array.hpp> */
+#undef HAVE_BOOST_ARRAY_HPP
+
+/* Define to 1 if you have <boost/math/special_functions/ellint_1.hpp> */
+#undef HAVE_BOOST_MATH_SPECIAL_FUNCTIONS_ELLINT_1_HPP
+
+/* Defined if the Boost mpi library is available */
+#undef HAVE_BOOST_MPI
+
+/* Define to 1 if you have <boost/mpi/environment.hpp> */
+#undef HAVE_BOOST_MPI_ENVIRONMENT_HPP
+
+/* Define to 1 if you have <boost/multiprecision/cpp_dec_float.hpp> */
+#undef HAVE_BOOST_MULTIPRECISION_CPP_DEC_FLOAT_HPP
+
+/* Define to 1 if you have
+   <boost/numeric/odeint/stepper/controlled_step_result.hpp> */
+#undef HAVE_BOOST_NUMERIC_ODEINT_STEPPER_CONTROLLED_STEP_RESULT_HPP
+
+/* Defined if the Boost serialization library is available */
+#undef HAVE_BOOST_SERIALIZATION
+
+/* Define to 1 if you have <boost/serialization/base_object.hpp> */
+#undef HAVE_BOOST_SERIALIZATION_BASE_OBJECT_HPP
+
+/* Defined if the Boost stacktrace_addr2line library is available */
+#undef HAVE_BOOST_STACKTRACE_ADDR2LINE
+
+/* Defined if the Boost stacktrace_backtrace library is available */
+#undef HAVE_BOOST_STACKTRACE_BACKTRACE
+
+/* Defined if the Boost stacktrace_basic library is available */
+#undef HAVE_BOOST_STACKTRACE_BASIC
+
+/* Define to 1 if you have <boost/stacktrace.hpp> */
+#undef HAVE_BOOST_STACKTRACE_HPP
+
+/* define if the compiler supports basic C++17 syntax */
+#undef HAVE_CXX17
+
+/* Define to 1 if you have the <dlfcn.h> header file. */
+#undef HAVE_DLFCN_H
+
+/* Define to 1 to use fenv.h. */
+#undef HAVE_FENV_H
+
+/* Define to 1 if you have the <inttypes.h> header file. */
+#undef HAVE_INTTYPES_H
+
+/* Define to 1 if you have the 'dl' library (-ldl). */
+#undef HAVE_LIBDL
+
+/* Define to 1 if you have MPI */
+#undef HAVE_MPI
+
+/* Define if you have POSIX threads libraries and header files. */
+#undef HAVE_PTHREAD
+
+/* Have PTHREAD_PRIO_INHERIT. */
+#undef HAVE_PTHREAD_PRIO_INHERIT
+
+/* Define to 1 if you have the 'sincos' function. */
+#undef HAVE_SINCOS
+
+/* Define to 1 if you have the <stdint.h> header file. */
+#undef HAVE_STDINT_H
+
+/* Define to 1 if you have the <stdio.h> header file. */
+#undef HAVE_STDIO_H
+
+/* Define to 1 if you have the <stdlib.h> header file. */
+#undef HAVE_STDLIB_H
+
+/* Define to 1 if you have the <strings.h> header file. */
+#undef HAVE_STRINGS_H
+
+/* Define to 1 if you have the <string.h> header file. */
+#undef HAVE_STRING_H
+
+/* Define to 1 if you have the <sys/stat.h> header file. */
+#undef HAVE_SYS_STAT_H
+
+/* Define to 1 if you have the <sys/types.h> header file. */
+#undef HAVE_SYS_TYPES_H
+
+/* Define to 1 if you have the <unistd.h> header file. */
+#undef HAVE_UNISTD_H
+
+/* Define to 1 if the system has the type '_Bool'. */
+#undef HAVE__BOOL
+
+/* Define to the sub-directory where libtool stores uninstalled libraries. */
+#undef LT_OBJDIR
+
+/* Name of package */
+#undef PACKAGE
+
+/* Define to the address where bug reports for this package should be sent. */
+#undef PACKAGE_BUGREPORT
+
+/* Define to the full name of this package. */
+#undef PACKAGE_NAME
+
+/* Define to the full name and version of this package. */
+#undef PACKAGE_STRING
+
+/* Define to the one symbol short name of this package. */
+#undef PACKAGE_TARNAME
+
+/* Define to the home page for this package. */
+#undef PACKAGE_URL
+
+/* Define to the version of this package. */
+#undef PACKAGE_VERSION
+
+/* Define to necessary symbol if this constant uses a non-standard name on
+   your system. */
+#undef PTHREAD_CREATE_JOINABLE
+
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
+   required in a freestanding environment). This macro is provided for
+   backward compatibility; new code need not use it. */
+#undef STDC_HEADERS
+
+/* Version number of package */
+#undef VERSION
+
+/* Define as 'unsigned int' if <stddef.h> doesn't define. */
+#undef size_t

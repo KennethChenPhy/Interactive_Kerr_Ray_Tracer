@@ -1,0 +1,23 @@
+name: Game-BHEncoder
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - numpy
+  - pillow
+  - matplotlib
+  - pip
+  - setuptools
+  - wheel
+  - packaging
+  - python-build
+  - swig
+  - eigen
+  - xerces-c
+  - cfitsio
+  - udunits2
+  - boost-cpp
+  - libboost-headers
+  - doxygen
+  - pkg-config
+  - make

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kerr Light Tracer</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Kerr Light Tracer</h1>
+      <p>The default is the torus case: a torus whose inner distance sits on the ISCO. Torus distance is the closest distance from the hole to the torus, and the outer distance is that inner distance plus the torus diameter. Torus case is a torus. Thin disk case is a thin disk like Figure 3. Mass and distance both use solar masses, in geometric units where the length unit is GM_☉/c². Telescope rays are traced backward until they hit that case's object. Temperature runs from 1000 K to 50000 K, O class. The torus, the thin disk, and the telescope image are coloured with CIE illuminant D.</p>
+    </div>
+    <div id="status">starting…</div>
+  </header>
+  <main>
+    <section id="viewport"></section>
+    <aside>
+      <button id="resetPosBtn" type="button">Reset position to default</button>
+      <button id="figure2Btn" type="button" aria-pressed="true">Torus case</button>
+      <button id="figure3Btn" type="button" aria-pressed="false">Thin disk case</button>
+      <button id="lookHoleBtn" type="button">Look at hole</button>
+      <button id="coordsBtn" type="button" aria-pressed="false">Show coordinates and grids</button>
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span id="progressText">Idle</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <progress id="calcBar" max="100" value="0"></progress>
+      </div>
+      <div class="panels">
+        <figure>
+          <figcaption>Spectrum · source, telescope, clicked pixel</figcaption>
+          <canvas id="spectrumView" width="320" height="220"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Telescope image · Gyoto Screen pixels · click a pixel to trace rays and plot its Gyoto spectrum</figcaption>
+          <canvas id="outputView" width="192" height="192"></canvas>
+        </figure>
+      </div>
+      <p id="spectrumNote">Gyoto blackbody of the source and the spectrum received by the telescope.</p>
+      <div class="grid">
+        <label>Mass (M_☉) <input id="mass" type="number" min="0" step="any" /></label>
+        <output id="massOut">M_☉</output>
+        <label>Spin a/M <input id="spin" type="range" min="-0.999" max="0.999" step="0.001" /></label>
+        <input id="spinValue" type="number" min="-0.999" max="0.999" step="any" />
+        <label>Screen pixels <input id="resolution" type="range" min="1" max="2048" step="1" /></label>
+        <output id="resOut"></output>
+        <label>Screen pixel count <input id="resolutionValue" type="number" min="1" max="2048" step="1" /></label>
+        <output></output>
+        <label id="sourceSizeLabel">Torus diameter (M_☉) <input id="sourceSize" type="number" min="0" step="any" /></label>
+        <output id="sourceSizeOut">M_☉</output>
+        <label id="sunDistanceLabel">Torus distance (M_☉) <input id="sunDistance" type="number" min="0" step="any" /></label>
+        <output id="sunDistOut">M_☉</output>
+        <label id="diskInnerLabel" hidden>Disk inner radius (M_☉) <input id="diskInner" type="number" min="0" step="any" /></label>
+        <output id="diskInnerOut" hidden>M_☉</output>
+        <label>Temperature T <input id="temperature" type="range" min="1000" max="50000" step="1" /></label>
+        <output id="tempOut"></output>
+        <label>Telescope distance (M_☉) <input id="telescope" type="number" min="0" step="any" /></label>
+        <output id="teleOut">M_☉</output>
+        <label>Telescope inclination <input id="inclination" type="range" min="5" max="175" step="1" /></label>
+        <output id="incOut"></output>
+        <label>Telescope azimuth <input id="azimuth" type="range" min="0" max="360" step="1" /></label>
+        <output id="azOut"></output>
+        <label>Look yaw <input id="lookYaw" type="range" min="-180" max="180" step="0.1" /></label>
+        <output id="yawOut"></output>
+        <label>Look pitch <input id="lookPitch" type="range" min="-89" max="89" step="0.1" /></label>
+        <output id="pitchOut"></output>
+        <label>Field of view <input id="fov" type="range" min="0.4" max="30" step="0.1" /></label>
+        <output id="fovOut"></output>
+      </div>
+      <fieldset>
+        <legend>Hole position (M_☉)</legend>
+        <label>x <input id="holeX" type="number" step="any" /></label>
+        <label>y <input id="holeY" type="number" step="any" /></label>
+        <label>z <input id="holeZ" type="number" step="any" /></label>
+      </fieldset>
+      <fieldset id="torusPosition">
+        <legend>Torus position (M_☉)</legend>
+        <label>x <input id="sourceX" type="number" step="any" /></label>
+        <label>y <input id="sourceY" type="number" step="any" /></label>
+        <label>z <input id="sourceZ" type="number" step="any" /></label>
+      </fieldset>
+      <p id="message"></p>
+      <div class="calc-actions">
+        <button id="startBtn" type="button">Start</button>
+        <button id="stopBtn" type="button" disabled>Stop</button>
+      </div>
+    </aside>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+export LD_LIBRARY_PATH=/root/Game-BHEncoder/Gyoto/plugins/python/lib/.libs:$LD_LIBRARY_PATH
+export DYLD_LIBRARY_PATH=/root/Game-BHEncoder/Gyoto/plugins/python/lib/.libs:$DYLD_LIBRARY_PATH
+export GYOTO_PLUGINS=stdplug,nowarn:lorene,python3.13
+
+/root/Game-BHEncoder/Gyoto/bin/gyoto $@
+
+exit 0

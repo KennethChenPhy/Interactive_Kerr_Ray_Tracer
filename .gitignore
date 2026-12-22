@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local build products
+*.so
+*.arch
+bhencoder/cuda/libkerr_geodesic.so
+bhencoder/cuda/libkerr_geodesic.arch
+output/
+
+# Gyoto checkout metadata and unused bulk
+Gyoto/.git/
+Gyoto/python/examples_Sim_Files/
+Gyoto/python/build/
+Gyoto/python/dist/
+Gyoto/python/.tmp/
+Gyoto/python/src/gyoto.egg-info/
+Gyoto/doc/html/
+Gyoto/doc/latex/
+Gyoto/doc/xml/
+Gyoto/doc/doxygen.stamp
+Gyoto/doc/latex.stamp
+Gyoto/python/.tmp/
+Gyoto/python/include/gyoto_doc.i
+
+# Gyoto autotools and compile products
+Gyoto/autom4te.cache/
+Gyoto/config.log
+Gyoto/config.status
+Gyoto/config.h
+Gyoto/libtool
+Gyoto/stamp-h1
+Gyoto/include/GyotoConfig.h
+Gyoto/include/stamp-h2
+Gyoto/**/Makefile
+Gyoto/**/.deps/
+Gyoto/**/.libs/
+Gyoto/**/*.o
+Gyoto/**/*.lo
+Gyoto/**/*.la
+Gyoto/**/*.pc
+Gyoto/bin/gyoto
+Gyoto/gyoto

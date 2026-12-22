@@ -1,0 +1,49 @@
+{
+  "id": "figure2",
+  "name": "Torus case",
+  "description": "Torus whose inner distance sits on the ISCO of a Kerr hole with a/M = 0.9, seen from 100 gravitational radii. Inclination, tube radius, field of view, and phase follow the Figure 2 estimated match.",
+  "hole": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "mass": 1000000.0,
+  "spin": 0.9,
+  "telescope_radius_msun": 100000000.0,
+  "source_msun": [
+    1848.1811586428548,
+    2320882.305883759,
+    0.0
+  ],
+  "source_distance_msun": 2320883.0417618873,
+  "source_size_msun": 1160000.0,
+  "source_temperature_k": 2000.0,
+  "inclination": 66.0,
+  "azimuth": 0.0,
+  "look_yaw_deg": 0.0,
+  "look_pitch_deg": 0.0,
+  "fov": 8.2,
+  "max_time": 8000000000.0,
+  "resolution": 64,
+  "source_orbit": false,
+  "source_kind": "torus",
+  "disk_inner_msun": 2320883.0417618873,
+  "disk_outer_msun": 0.0,
+  "telescope_radius": 100000000.0,
+  "source": [
+    1848.1811586428548,
+    2320882.305883759,
+    0.0
+  ],
+  "source_width": 1160000.0,
+  "source_height": 1160000.0,
+  "source_radius": 580000.0,
+  "observer": [
+    91354545.76426008,
+    0.0,
+    40673664.307580024
+  ],
+  "gravitational_radius": 1000000.0,
+  "mass_unit": "M_sun",
+  "length_unit": "M_sun"
+}
