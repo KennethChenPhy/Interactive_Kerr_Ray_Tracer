@@ -6,12 +6,22 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GYOTO="$ROOT/Gyoto"
 PREFIX="${CONDA_PREFIX:-}"
 
+if [[ -z "$PREFIX" ]] && command -v python >/dev/null 2>&1; then
+  PREFIX="$(python -c 'import sys; print(sys.prefix)')"
+fi
 if [[ -z "$PREFIX" ]]; then
   echo "Activate the Game-BHEncoder environment before building Gyoto." >&2
+  echo "Run make env, then make build." >&2
   exit 1
 fi
 if [[ ! -x "$GYOTO/configure" ]]; then
   echo "Gyoto source is missing at $GYOTO" >&2
+  exit 1
+fi
+if [[ ! -f "$PREFIX/include/boost/version.hpp" ]]; then
+  echo "Boost headers were not found in $PREFIX/include." >&2
+  echo "Gyoto needs Boost >= 1.65.0 from the Game-BHEncoder environment." >&2
+  echo "Run make env, then make build." >&2
   exit 1
 fi
 
@@ -28,6 +38,7 @@ PYTHON_CONFIG="$PREFIX/bin/python3-config"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 
 export CC CXX
+export BOOST_ROOT="$PREFIX"
 export CPPFLAGS="-I$PREFIX/include ${CPPFLAGS:-}"
 export LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib ${LDFLAGS:-}"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
@@ -39,6 +50,7 @@ if ! "$PYTHON" -c "import gyoto" >/dev/null 2>&1; then
 fi
 ./configure \
   --prefix="$PREFIX" \
+  --with-boost="$PREFIX" \
   --without-lorene \
   --without-mpi \
   --disable-yorick \

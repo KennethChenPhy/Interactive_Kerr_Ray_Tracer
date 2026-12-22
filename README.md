@@ -20,7 +20,7 @@ make run
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765). From the local network, use `http://<machine-ip>:8765`.
 
-`make env` creates the `Game-BHEncoder` environment from `environment.yml`. `make build` builds Gyoto and the CUDA tracer. `make check` traces one torus ray. `make clean` removes local build products.
+`make env` creates the `Game-BHEncoder` environment from `environment.yml`, including Boost. `make build` installs that environment if Boost is missing, then builds Gyoto and the CUDA tracer. `make check` traces one torus ray. `make clean` removes local build products.
 
 ## Reference
 

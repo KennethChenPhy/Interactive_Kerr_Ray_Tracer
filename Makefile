@@ -23,7 +23,7 @@ endif
 
 RUN = $(CONDA_TOOL) run -n $(ENV_NAME)
 
-.PHONY: help env build gyoto cuda run check clean
+.PHONY: help env ensure-env build gyoto cuda run check clean
 
 help:
 	@echo "Kerr Light Tracer"
@@ -43,7 +43,23 @@ endif
 	  $(CONDA_TOOL) env create -f $(ROOT)/environment.yml -y; \
 	fi
 
-build: gyoto cuda
+ensure-env:
+ifeq ($(CONDA_TOOL),)
+	$(error Install micromamba or conda, then run make env)
+endif
+	@prefix="$$($(RUN) python -c 'import sys; print(sys.prefix)' 2>/dev/null || true)"; \
+	if [ -z "$$prefix" ] || [ ! -f "$$prefix/include/boost/version.hpp" ]; then \
+	  echo "Boost headers are missing from the $(ENV_NAME) environment. Creating or updating it."; \
+	  $(MAKE) env; \
+	fi; \
+	prefix="$$($(RUN) python -c 'import sys; print(sys.prefix)')"; \
+	if [ ! -f "$$prefix/include/boost/version.hpp" ]; then \
+	  echo "Boost headers are still missing at $$prefix/include/boost/version.hpp." >&2; \
+	  echo "Run make env, then make build." >&2; \
+	  exit 1; \
+	fi
+
+build: ensure-env gyoto cuda
 
 gyoto:
 	$(RUN) bash $(ROOT)/scripts/build_gyoto.sh
