@@ -4,15 +4,15 @@
 
 Kerr Light Tracer follows telescope rays backward around a Kerr black hole and shows the received image and spectrum. Gyoto is the reference tracer. A CUDA tracer draws preview frames when an NVIDIA GPU is available.
 
-The default view is a torus. **Thin disk case** switches to an infinite thin disk. Press **Start** to calculate the telescope image. Press **Stop** to cancel.
+The default view is a torus. **Thin disk case** switches to an infinite thin disk. Press **Start** to calculate the telescope image. Press **Stop** to cancel. Click a pixel in the telescope image to draw that pixel's rays back to the source.
 
 ## Install
 
 The machine needs `gcc`, `g++`, and micromamba or conda. GPU preview also needs `nvcc`.
 
 ```bash
-git clone https://github.com/KennethChenPhy/Kerr_Ray_Tracer.git
-cd Kerr_Ray_Tracer
+git clone https://github.com/KennethChenPhy/Interactive_Kerr_Ray_Tracer.git
+cd Interactive_Kerr_Ray_Tracer
 make env
 make build
 make run
