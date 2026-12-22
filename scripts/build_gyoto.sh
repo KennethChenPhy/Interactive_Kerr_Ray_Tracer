@@ -25,6 +25,19 @@ if [[ ! -f "$PREFIX/include/boost/version.hpp" ]]; then
   exit 1
 fi
 
+# git clone does not preserve timestamps. If configure.ac or an m4 file
+# looks newer than aclocal.m4, make tries to rerun aclocal-1.17.
+touch_generated_autotools() {
+  find "$GYOTO" \( \
+    -name Makefile.in -o \
+    -name aclocal.m4 -o \
+    -name configure -o \
+    -name config.h.in -o \
+    -name ltmain.sh \
+  \) -exec touch {} +
+}
+touch_generated_autotools
+
 if [[ -x /usr/bin/gcc && -x /usr/bin/g++ ]]; then
   CC=/usr/bin/gcc
   CXX=/usr/bin/g++
