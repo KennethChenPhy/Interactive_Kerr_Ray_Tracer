@@ -17,18 +17,20 @@
   <header>
     <div>
       <h1>Kerr Light Tracer</h1>
-      <p>The default is the torus case: a torus whose inner distance sits on the ISCO. Torus distance is the closest distance from the hole to the torus, and the outer distance is that inner distance plus the torus diameter. Torus case is a torus. Thin disk case is a thin disk like Figure 3. Mass and distance both use solar masses, in geometric units where the length unit is GM_☉/c². Telescope rays are traced backward until they hit that case's object. Temperature runs from 1000 K to 50000 K, O class. The torus, the thin disk, and the telescope image are coloured with CIE illuminant D.</p>
+      <p>For torus and thin disk cases, both inner edges are on the ISCO. Distances use M_☉. Rays trace backward from the telescope. Temperature is 1000–50000 K, coloured with CIE illuminant D.</p>
     </div>
     <div id="status">starting…</div>
   </header>
   <main>
     <section id="viewport"></section>
     <aside>
-      <button id="resetPosBtn" type="button">Reset position to default</button>
-      <button id="figure2Btn" type="button" aria-pressed="true">Torus case</button>
-      <button id="figure3Btn" type="button" aria-pressed="false">Thin disk case</button>
-      <button id="lookHoleBtn" type="button">Look at hole</button>
-      <button id="coordsBtn" type="button" aria-pressed="false">Show coordinates and grids</button>
+      <div class="panel-actions">
+        <button id="resetBtn" type="button">Reset to default</button>
+        <button id="figure2Btn" type="button" aria-pressed="true">Torus case</button>
+        <button id="figure3Btn" type="button" aria-pressed="false">Thin disk case</button>
+        <button id="lookHoleBtn" type="button">Look at hole</button>
+        <button id="coordsBtn" type="button" aria-pressed="false">Show coordinates and grids</button>
+      </div>
       <div class="progress-wrap">
         <div class="progress-label">
           <span id="progressText">Idle</span>

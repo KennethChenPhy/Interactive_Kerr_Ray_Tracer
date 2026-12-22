@@ -110,16 +110,22 @@ function defaultSource() {
   ];
 }
 
-function resetPositions() {
-  readControls();
-  state.scene.hole = [0, 0, 0];
-  state.scene.source_msun = (state.defaultSource || defaultSource()).slice();
-  state.scene.source_distance_msun = Math.hypot(...state.scene.source_msun);
-  if (!isThinDisk()) placeTorusOnIsco();
-  state.scene.look_yaw_deg = 0;
-  state.scene.look_pitch_deg = 0;
-  writeControls();
-  syncControlsToScene();
+function currentPresetId() {
+  return isThinDisk() ? "figure3" : "figure2";
+}
+
+async function resetToDefault() {
+  if (state.busy || state.pendingTrace) {
+    await stopCalculation();
+    const started = Date.now();
+    while (state.busy && Date.now() - started < 20000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  }
+  const presets = await fetch("/api/presets").then((r) => r.json());
+  applyPreset(presets.presets.find((p) => p.id === currentPresetId()));
+  setCoordsVisible(false);
+  setMessage("Press Start to calculate the telescope image.");
 }
 
 function clearTracedRays() {
@@ -1574,7 +1580,7 @@ for (const id of ["mass", "spinValue", "resolutionValue", "sourceSize", "diskInn
     syncControlsToScene();
   });
 }
-$("resetPosBtn").addEventListener("click", () => resetPositions());
+$("resetBtn").addEventListener("click", () => resetToDefault());
 async function switchCase(id) {
   if (state.busy || state.pendingTrace) {
     await stopCalculation();

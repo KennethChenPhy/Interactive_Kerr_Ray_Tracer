@@ -11,16 +11,17 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", sans-serif; }
 header {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 12px 18px; border-bottom: 1px solid var(--line);
 }
+header > div:first-child { min-width: 0; }
 h1 { margin: 0; font-size: 20px; }
 header p { margin: 2px 0 0; color: var(--muted); }
-#status { color: var(--accent); }
+#status { color: var(--accent); flex: 0 0 auto; }
 main { display: grid; grid-template-columns: 1fr 380px; height: calc(100% - 68px); }
 #viewport { min-height: 420px; background: #061e42; }
 aside { overflow: auto; padding: 12px; background: var(--panel); border-left: 1px solid var(--line); }
-.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; margin-top: 4px; }
+.panels { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: start; margin-top: 4px; }
 #spectrumView { width: 100%; height: auto; }
 #outputView { width: 100%; aspect-ratio: 1 / 1; cursor: crosshair; }
 #spectrumNote { margin: 6px 0 8px; color: var(--muted); min-height: 2.2em; }
@@ -35,16 +36,15 @@ fieldset label { display: inline-flex; gap: 4px; margin-right: 6px; }
 input[type="number"] { width: 11.5rem; max-width: 100%; background: #0d1424; color: var(--ink); border: 1px solid var(--line); padding: 3px 6px; }
 fieldset input[type="number"] { width: 7.5rem; }
 input[type="range"], button { width: 100%; }
-button { background: #1d4e89; color: white; border: 0; padding: 8px; cursor: pointer; }
+button { display: block; background: #1d4e89; color: white; border: 0; padding: 8px; cursor: pointer; }
 button:hover { background: #2767b0; }
 #message { color: var(--muted); min-height: 2.5em; }
-#resetPosBtn { margin: 0 0 8px; }
-#figure2Btn { margin: 0 0 8px; }
-#figure3Btn { margin: 0 0 8px; }
+.panel-actions {
+  display: grid;
+  gap: 8px;
+}
 #figure2Btn[aria-pressed="false"],
 #figure3Btn[aria-pressed="false"] { background: #243656; }
-#lookHoleBtn { margin: 0 0 8px; }
-#coordsBtn { margin: 0 0 8px; }
 #coordsBtn[aria-pressed="false"] { background: #243656; }
 .calc-actions {
   display: grid;
@@ -62,6 +62,8 @@ button:disabled:hover { background: #1d4e89; }
 .progress-label { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
 #calcBar { width: 100%; height: 14px; accent-color: #7cc4ff; }
 @media (max-width: 900px) {
+  header { flex-wrap: wrap; align-items: flex-start; }
+  header > div:first-child { flex: 1 1 100%; }
   main { grid-template-columns: 1fr; height: auto; }
   #viewport { height: 55vh; }
 }
