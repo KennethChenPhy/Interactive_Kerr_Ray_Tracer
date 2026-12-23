@@ -1,6 +1,7 @@
 # Kerr Light Tracer
 
 ![Kerr Light Tracer thin disk case at spin 0 and 64 screen pixels, with the telescope image, received spectrum, and traced rays](sample_image.png)
+![A 256x256 pixels BH pictures similar to the one in Interstellar](bh.png)
 
 Kerr Light Tracer follows telescope rays backward around a Kerr black hole and shows the received image and spectrum. Gyoto is the reference tracer. A CUDA tracer draws preview frames when an NVIDIA GPU is available.
 
