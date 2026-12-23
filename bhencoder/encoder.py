@@ -21,6 +21,7 @@ from .physics import (
     disk_hit_radius,
     disk_intensity_scale,
     disk_temperature,
+    disk_real_transmittance,
     frequency_ratio,
     frequency_ratio_batch,
     limb_factor,
@@ -309,6 +310,97 @@ def observed_disk_rgb(scene: Scene, hits, g) -> np.ndarray:
     return illuminant_d_srgb(observed_t, luminance)
 
 
+def _disk_linear_rgb(scene: Scene, hits, g) -> np.ndarray:
+    """Linear display colour of each thin-disk hit, before the sRGB curve."""
+    scene = normalize_scene(scene)
+    hits = np.asarray(hits, dtype=float).reshape(-1, 3)
+    g = np.asarray(g, dtype=float).reshape(-1)
+    temps = disk_temperature(scene, hits)
+    flux = _disk_flux_scale(scene, hits)
+    if temps.size == 0:
+        return np.zeros((0, 3), dtype=float)
+    g_color = np.where(np.isfinite(g) & (g > 0.0), g, 1.0)
+    g_color = np.clip(g_color, 0.05, 20.0)
+    spectra = _disk_received_ilambda_batch(temps, g_color, flux)
+    reference = _disk_received_ilambda_batch(temps, np.ones_like(g_color), np.ones_like(flux))
+    luminance = _spectrum_luminance(COLOR_WAVELENGTH_NM, spectra, reference)
+    luminance = np.where(flux < 1e-3, 0.0, luminance)
+    observed_t = np.clip(g_color * temps, MIN_SOURCE_TEMPERATURE_K, MAX_SOURCE_TEMPERATURE_K)
+    return illuminant_d_linear_rgb(observed_t) * np.maximum(luminance, 0.0)[:, None]
+
+
+def _linear_rgb_to_display(linear: np.ndarray) -> np.ndarray:
+    linear = np.clip(np.asarray(linear, dtype=float), 0.0, None)
+    squeeze = linear.ndim == 1
+    if squeeze:
+        linear = linear.reshape(1, 3)
+    peak = np.max(linear, axis=1)
+    linear = np.where(peak[:, None] > 1.0, linear / np.maximum(peak, 1e-30)[:, None], linear)
+    rgb = np.clip(_linear_to_srgb(linear), 0.0, 1.0)
+    return rgb[0] if squeeze else rgb
+
+
+def _disk_ray_hits(ray) -> tuple[list, list]:
+    if ray.hits:
+        redshifts = list(ray.hit_redshifts or [])
+        return list(ray.hits), redshifts
+    return [ray.position], [ray.redshift]
+
+
+def observed_disk_ray_rgb(scene: Scene, ray, direction) -> np.ndarray:
+    """Display colour of one ray after adding every disk hit with transmittance weights."""
+    scene = normalize_scene(scene)
+    hits, redshifts = _disk_ray_hits(ray)
+    linear = np.zeros(3, dtype=float)
+    weight = 1.0
+    for index, hit in enumerate(hits):
+        g = redshifts[index] if index < len(redshifts) and redshifts[index] is not None else None
+        if g is None:
+            g = frequency_ratio(scene, hit, direction)
+        linear += weight * _disk_linear_rgb(scene, hit, g)[0]
+        weight *= float(disk_real_transmittance(scene, hit)[0])
+    return _linear_rgb_to_display(linear)
+
+
+def observed_disk_hits_rgb(scene: Scene, multi_hits, hit_counts, directions) -> np.ndarray:
+    """Display colour of GPU rays, summing disk hits in backward order."""
+    scene = normalize_scene(scene)
+    multi_hits = np.asarray(multi_hits, dtype=float)
+    hit_counts = np.asarray(hit_counts, dtype=int).reshape(-1)
+    directions = np.asarray(directions, dtype=float).reshape(-1, 3)
+    flat_hits = []
+    flat_dirs = []
+    owners = []
+    weights = []
+    ray_hits = []
+    ray_slots = []
+    for i, count in enumerate(hit_counts):
+        start = len(flat_hits)
+        for k in range(int(count)):
+            flat_hits.append(multi_hits[i, k])
+            flat_dirs.append(directions[i])
+            owners.append(i)
+            ray_hits.append(multi_hits[i, k])
+        ray_slots.append((start, int(count)))
+    if flat_hits:
+        real = disk_real_transmittance(scene, np.asarray(ray_hits, dtype=float).reshape(-1, 3))
+        for start, count in ray_slots:
+            weight = 1.0
+            for k in range(count):
+                weights.append(weight)
+                weight *= float(real[start + k])
+    colors = np.zeros((hit_counts.shape[0], 3), dtype=float)
+    if not flat_hits:
+        return colors
+    flat_hits = np.asarray(flat_hits, dtype=float).reshape(-1, 3)
+    g = frequency_ratio_batch(scene, flat_hits, flat_dirs)
+    linear = _disk_linear_rgb(scene, flat_hits, g)
+    acc = np.zeros_like(colors)
+    for j, owner in enumerate(owners):
+        acc[owner] += weights[j] * linear[j]
+    return _linear_rgb_to_display(acc)
+
+
 def _disk_received_ilambda(scene: Scene, hit, g, wavelength) -> np.ndarray:
     temp = float(disk_temperature(scene, hit)[0])
     scale = float(_disk_flux_scale(scene, hit)[0])
@@ -417,9 +509,18 @@ def _hit_center(scene: Scene, ray) -> np.ndarray:
 def _ray_received_ilambda(scene: Scene, ray, direction, wavelength, spectrum) -> np.ndarray | None:
     if ray.status != STATUS_SOURCE:
         return None
-    g = ray.redshift if ray.redshift is not None else frequency_ratio(scene, ray.position, direction)
     if scene.source_kind == SOURCE_DISK:
-        return _disk_received_ilambda(scene, ray.position, g, wavelength)
+        hits, redshifts = _disk_ray_hits(ray)
+        total = np.zeros(np.asarray(wavelength).shape[0], dtype=float)
+        weight = 1.0
+        for index, hit in enumerate(hits):
+            g = redshifts[index] if index < len(redshifts) and redshifts[index] is not None else None
+            if g is None:
+                g = frequency_ratio(scene, hit, direction)
+            total += weight * _disk_received_ilambda(scene, hit, g, wavelength)
+            weight *= float(disk_real_transmittance(scene, hit)[0])
+        return total
+    g = ray.redshift if ray.redshift is not None else frequency_ratio(scene, ray.position, direction)
     hit_dir = ray.hit_dir if ray.hit_dir is not None else direction
     limb = limb_factor(scene, ray.position, hit_dir, center=_hit_center(scene, ray))
     return received_ilambda(scene.source_temperature_k, float(g), limb, wavelength, spectrum=spectrum)
@@ -601,7 +702,7 @@ def _report(progress, done: int, total: int, label: str) -> None:
         progress(int(done), int(total), label)
 
 
-def _shade_hits(scene: Scene, status, hits, directions, times=None) -> tuple[np.ndarray, np.ndarray]:
+def _shade_hits(scene: Scene, status, hits, directions, times=None, hit_counts=None, multi_hits=None) -> tuple[np.ndarray, np.ndarray]:
     status = np.asarray(status)
     hits = np.asarray(hits, dtype=float).reshape(-1, 3)
     directions = np.asarray(directions, dtype=float).reshape(-1, 3)
@@ -612,12 +713,16 @@ def _shade_hits(scene: Scene, status, hits, directions, times=None) -> tuple[np.
     ok = ok & source_hit_mask(scene, hits, times=times)
     colors = np.zeros((hits.shape[0], 3), dtype=np.float64)
     if np.any(ok):
-        g = frequency_ratio_batch(scene, hits[ok], directions[ok])
-        if scene.source_kind == SOURCE_DISK:
-            colors[ok] = observed_disk_rgb(scene, hits[ok], g)
+        if scene.source_kind == SOURCE_DISK and multi_hits is not None and hit_counts is not None:
+            shaded = observed_disk_hits_rgb(scene, np.asarray(multi_hits)[ok], np.asarray(hit_counts)[ok], directions[ok])
+            colors[ok] = shaded
         else:
-            limb = limb_factor_batch(scene, hits[ok], directions[ok])
-            colors[ok] = observed_blackbody_rgb(scene.source_temperature_k, g, limb)
+            g = frequency_ratio_batch(scene, hits[ok], directions[ok])
+            if scene.source_kind == SOURCE_DISK:
+                colors[ok] = observed_disk_rgb(scene, hits[ok], g)
+            else:
+                limb = limb_factor_batch(scene, hits[ok], directions[ok])
+                colors[ok] = observed_blackbody_rgb(scene.source_temperature_k, g, limb)
     return colors, ok
 
 
@@ -631,8 +736,10 @@ def _encode_gpu(scene: Scene, resolution: int, progress=None) -> dict:
         j1 = min(resolution, j0 + rows)
         directions = _chunk_directions(scene, resolution, j0, j1)
         origins = np.repeat(observer.reshape(1, 3), directions.shape[0], axis=0)
-        status, hits, times = trace_arrays_gpu(scene, origins, directions)
-        colors, ok = _shade_hits(scene, status, hits, directions, times=times)
+        status, hits, times, hit_counts, multi_hits = trace_arrays_gpu(scene, origins, directions)
+        colors, ok = _shade_hits(
+            scene, status, hits, directions, times=times, hit_counts=hit_counts, multi_hits=multi_hits
+        )
         n_pix = (j1 - j0) * resolution
         colors = colors.reshape(n_pix, 5, 3)
         ok = ok.reshape(n_pix, 5)
@@ -723,8 +830,10 @@ def encode_image(
                     continue
                 g = ray.redshift if ray.redshift is not None else frequency_ratio(scene, ray.position, direction)
                 if scene.source_kind == SOURCE_DISK:
-                    colors.append(observed_disk_rgb(scene, ray.position, g)[0])
-                    spectrum_sum += _disk_received_ilambda(scene, ray.position, g, wavelength)
+                    colors.append(observed_disk_ray_rgb(scene, ray, direction))
+                    received = _ray_received_ilambda(scene, ray, direction, wavelength, spectrum)
+                    if received is not None:
+                        spectrum_sum += received
                 else:
                     hit_dir = ray.hit_dir if ray.hit_dir is not None else direction
                     limb = limb_factor(scene, ray.position, hit_dir, center=_hit_center(scene, ray))

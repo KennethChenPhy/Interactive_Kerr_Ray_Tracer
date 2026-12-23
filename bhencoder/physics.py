@@ -27,9 +27,15 @@ DEFAULT_DISTANCE_RG = 1000.0
 DEFAULT_SOURCE_SIZE_RG = 800.0
 DEFAULT_MAX_TIME_RG = 8000.0
 DEFAULT_SOURCE_TEMPERATURE_K = 2000.0
-# The thin disk is infinite. Rays are followed out to this multiple of the
-# telescope distance; farther hits have negligible equation-24 intensity.
+# Rays are followed out to this multiple of the telescope distance so a
+# finite disk can still be missed and the ray can escape.
 DISK_TRACE_REACH_FACTOR = 40.0
+DISK_OUTER_ISCO_FACTOR = 20.0
+DISK_TRANSMITTANCE_DEFAULT = 0.8
+DISK_TRANSMIT_STOP = 0.1
+DISK_OPACITY_FLOOR = 1e-3
+DISK_OPACITY_SAMPLES = 512
+DISK_HIT_CAP = 256
 MIN_SOURCE_TEMPERATURE_K = 1000.0
 MAX_SOURCE_TEMPERATURE_K = 50000.0
 LIMB_DARKENING = 0.6
@@ -171,6 +177,7 @@ class Scene:
     source_kind: str = SOURCE_TORUS
     disk_inner_msun: float = 0.0
     disk_outer_msun: float = 0.0
+    disk_transmittance: float = DISK_TRANSMITTANCE_DEFAULT
 
     def to_dict(self) -> dict:
         radius = source_radius(self)
@@ -193,7 +200,8 @@ class Scene:
             "source_orbit": bool(self.source_orbit),
             "source_kind": str(self.source_kind),
             "disk_inner_msun": float(disk_inner_radius(self)),
-            "disk_outer_msun": 0.0,
+            "disk_outer_msun": float(disk_outer_radius(self)) if self.source_kind == SOURCE_DISK else 0.0,
+            "disk_transmittance": float(disk_transmittance(self)),
             "telescope_radius": float(telescope_radius(self)),
             "source": source_position(self).tolist(),
             "source_width": float(2.0 * radius),
@@ -381,7 +389,19 @@ def normalize_scene(params: dict | Scene | None = None) -> Scene:
     else:
         source_kind = SOURCE_TORUS
     disk_inner_msun = float(data.get("disk_inner_msun", scene.disk_inner_msun) or 0.0)
-    disk_outer_msun = 0.0
+    try:
+        disk_outer_msun = float(data.get("disk_outer_msun", scene.disk_outer_msun) or 0.0)
+    except (TypeError, ValueError):
+        disk_outer_msun = 0.0
+    if not math.isfinite(disk_outer_msun):
+        disk_outer_msun = 0.0
+    try:
+        disk_transmittance_value = float(data.get("disk_transmittance", scene.disk_transmittance))
+    except (TypeError, ValueError):
+        disk_transmittance_value = DISK_TRANSMITTANCE_DEFAULT
+    if not math.isfinite(disk_transmittance_value):
+        disk_transmittance_value = DISK_TRANSMITTANCE_DEFAULT
+    disk_transmittance_value = max(0.0, min(1.0, disk_transmittance_value))
     if source_kind == SOURCE_DISK:
         source_orbit = False
     if mass > 1e-8:
@@ -402,6 +422,10 @@ def normalize_scene(params: dict | Scene | None = None) -> Scene:
                 disk_inner_msun = risco
             # Page-Thorne orbits are stable only outside the ISCO for this spin.
             disk_inner_msun = max(disk_inner_msun, risco)
+            if disk_outer_msun <= disk_inner_msun:
+                disk_outer_msun = DISK_OUTER_ISCO_FACTOR * risco
+            if disk_outer_msun <= disk_inner_msun:
+                disk_outer_msun = disk_inner_msun * 1.001
     observer_r = telescope_radius_msun
     source_r = float(np.linalg.norm(source_msun))
     radius = 0.5 * source_size_msun
@@ -432,6 +456,7 @@ def normalize_scene(params: dict | Scene | None = None) -> Scene:
         source_kind=source_kind,
         disk_inner_msun=disk_inner_msun,
         disk_outer_msun=disk_outer_msun,
+        disk_transmittance=disk_transmittance_value,
     )
 
 
@@ -491,6 +516,36 @@ def figure2_scene(mass: float = DEFAULT_MASS_MSUN, resolution: int = 64) -> dict
     return scene.to_dict()
 
 
+def disk_transmittance(scene: "Scene" | dict) -> float:
+    if not isinstance(scene, Scene):
+        scene = normalize_scene(scene)
+    value = float(scene.disk_transmittance)
+    if not math.isfinite(value):
+        return DISK_TRANSMITTANCE_DEFAULT
+    return max(0.0, min(1.0, value))
+
+
+def disk_hit_limit(transmittance: float) -> int:
+    """Upper bound on disk hits kept while tracing backward.
+
+    Real transmittance at a hit is at most the control value, because opacity
+    only reduces it. Integration stops when the product of those real
+    transmittances falls below 0.1. Transmittance 1 with zero opacity never
+    meets that test, so the hit count is capped.
+    """
+    transmit = max(0.0, min(1.0, float(transmittance)))
+    if transmit <= 0.0:
+        return 1
+    if transmit >= 1.0:
+        return DISK_HIT_CAP
+    hits = 0
+    remain = 1.0
+    while remain >= DISK_TRANSMIT_STOP and hits < DISK_HIT_CAP:
+        hits += 1
+        remain *= transmit
+    return max(hits, 1)
+
+
 def disk_inner_radius(scene: "Scene" | dict) -> float:
     """Inner disk radius in solar geometric units. Zero means the ISCO."""
     if not isinstance(scene, Scene):
@@ -502,8 +557,23 @@ def disk_inner_radius(scene: "Scene" | dict) -> float:
     return 0.0
 
 
+def disk_outer_radius(scene: "Scene" | dict) -> float:
+    """Outer disk radius in solar geometric units. Zero means 20 times the ISCO."""
+    if not isinstance(scene, Scene):
+        scene = normalize_scene(scene)
+    inner = disk_inner_radius(scene)
+    stored = float(scene.disk_outer_msun)
+    if stored > inner:
+        return stored
+    if scene.mass > 1e-8:
+        default = DISK_OUTER_ISCO_FACTOR * float(isco_radius(scene.mass, scene.spin))
+        if default > inner:
+            return default
+    return inner * 1.001 if inner > 0.0 else 0.0
+
+
 def disk_trace_radius_for(mass: float, telescope_radius_msun: float) -> float:
-    """Integration reach for the infinite disk, in solar geometric units."""
+    """Integration reach for disk rays, in solar geometric units."""
     mass_length = gravitational_radius(mass) if float(mass) > 1e-8 else 1.0
     return max(
         DISK_TRACE_REACH_FACTOR * max(float(telescope_radius_msun), 0.0),
@@ -512,7 +582,7 @@ def disk_trace_radius_for(mass: float, telescope_radius_msun: float) -> float:
 
 
 def disk_trace_radius(scene: "Scene" | dict) -> float:
-    """How far disk rays are followed. The emitting disk itself is infinite."""
+    """How far disk rays are followed. The emitting disk ends at the outer radius."""
     if not isinstance(scene, Scene):
         scene = normalize_scene(scene)
     return disk_trace_radius_for(scene.mass, scene.telescope_radius_msun)
@@ -540,6 +610,8 @@ def figure3_scene(mass: float = DEFAULT_MASS_MSUN, resolution: int = 64) -> dict
             "resolution": int(resolution),
             "source_kind": SOURCE_DISK,
             "disk_inner_msun": isco_radius(mass, FIGURE3_SPIN),
+            "disk_outer_msun": DISK_OUTER_ISCO_FACTOR * isco_radius(mass, FIGURE3_SPIN),
+            "disk_transmittance": DISK_TRANSMITTANCE_DEFAULT,
             "source_orbit": False,
         }
     )
@@ -682,7 +754,8 @@ def disk_peak_intensity(scene: "Scene" | dict) -> float:
     rin = disk_inner_radius(scene)
     if rin <= 0.0:
         return 1.0
-    radii = np.geomspace(rin * 1.001, rin * 40.0, 256)
+    rout = max(disk_outer_radius(scene), rin * 1.001)
+    radii = np.geomspace(rin * 1.001, min(rin * 40.0, rout), 256)
     peak = float(np.max(disk_emitted_intensity(radii, scene.mass, scene.spin)))
     return peak if peak > 0.0 else 1.0
 
@@ -711,6 +784,41 @@ def disk_intensity_scale(scene: "Scene" | dict, hit_xyz) -> np.ndarray:
     intensity = disk_emitted_intensity(radii, scene.mass, scene.spin)
     peak = disk_peak_intensity(scene)
     return np.clip(intensity / peak, 0.0, 1.0)
+
+
+def disk_opacity(scene: "Scene" | dict, hit_xyz) -> np.ndarray:
+    """Disk opacity from the normalized emitted intensity.
+
+    This matches the thin-disk mesh alpha: the normalized intensity, set to 0
+    below 1e-3 of the peak.
+    """
+    scale = disk_intensity_scale(scene, hit_xyz)
+    opacity = np.where(scale >= DISK_OPACITY_FLOOR, scale, 0.0)
+    return np.clip(opacity, 0.0, 1.0)
+
+
+def disk_real_transmittance(scene: "Scene" | dict, hit_xyz) -> np.ndarray:
+    """Transmittance after the local disk opacity.
+
+    real transmittance = transmittance * (1 - opacity).
+    """
+    if not isinstance(scene, Scene):
+        scene = normalize_scene(scene)
+    opacity = disk_opacity(scene, hit_xyz)
+    return disk_transmittance(scene) * (1.0 - opacity)
+
+
+def disk_opacity_table(scene: "Scene" | dict) -> tuple[float, float, np.ndarray]:
+    """Opacity samples on a log radius grid, in Kerr units where the mass is 1."""
+    if not isinstance(scene, Scene):
+        scene = normalize_scene(scene)
+    unit = trace_unit(scene)
+    rin = max(float(disk_inner_radius(scene)), 1e-12)
+    rout = max(float(disk_outer_radius(scene)), rin * 1.001)
+    radii = np.geomspace(rin, rout, DISK_OPACITY_SAMPLES)
+    points = np.column_stack([radii, np.zeros_like(radii), np.zeros_like(radii)]) + np.asarray(scene.hole, dtype=float)
+    opacity = np.ascontiguousarray(disk_opacity(scene, points), dtype=np.float64)
+    return rin / unit, rout / unit, opacity
 
 
 def horizon_radius(mass: float, spin: float) -> float:
@@ -856,8 +964,9 @@ def source_hit_mask(scene: Scene, xyz, times=None) -> np.ndarray:
         rel = pts - scene.hole
         rho = np.hypot(rel[:, 0], rel[:, 1])
         rin = disk_inner_radius(scene)
+        rout = disk_outer_radius(scene)
         plane = max(1e-4, 1e-5 * max(rin, 1.0))
-        return (np.abs(rel[:, 2]) <= plane) & (rho >= rin - plane)
+        return (np.abs(rel[:, 2]) <= plane) & (rho >= rin - plane) & (rho <= rout + plane)
     # The torus is fixed. A hit depends on the ray position, not on the hitting time.
     dist = torus_surface_distance(scene, pts)
     minor = torus_minor_radius(scene)
@@ -1169,6 +1278,9 @@ class RayResult:
     hit_uv: tuple[float, float] | None = None
     hit_dir: np.ndarray | None = None
     redshift: float | None = None
+    hits: list | None = None
+    hit_redshifts: list | None = None
+    end_status: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -1178,6 +1290,9 @@ class RayResult:
             "hit_uv": None if self.hit_uv is None else [self.hit_uv[0], self.hit_uv[1]],
             "hit_dir": None if self.hit_dir is None else np.asarray(self.hit_dir, dtype=float).tolist(),
             "redshift": None if self.redshift is None else float(self.redshift),
+            "hits": None if self.hits is None else [np.asarray(hit, dtype=float).tolist() for hit in self.hits],
+            "hit_redshifts": None if self.hit_redshifts is None else [float(g) for g in self.hit_redshifts],
+            "end_status": self.status if self.end_status is None else self.end_status,
         }
 
 
@@ -1201,7 +1316,7 @@ def _segment_disk_hit(scene: Scene, prev: np.ndarray, cur: np.ndarray) -> np.nda
     hit = np.asarray(prev, dtype=float) + t_hit * (np.asarray(cur, dtype=float) - np.asarray(prev, dtype=float))
     hit[2] = hole[2]
     rho = float(math.hypot(hit[0] - hole[0], hit[1] - hole[1]))
-    if rho < disk_inner_radius(scene):
+    if rho < disk_inner_radius(scene) or rho > disk_outer_radius(scene):
         return None
     return hit
 
@@ -1301,6 +1416,7 @@ def _gyoto_astrobj(scene: Scene, metric):
         disk = gyoto_std.PageThorneDisk()
         disk.metric(metric)
         disk.innerRadius(disk_inner_radius(scene) / scale)
+        disk.outerRadius(disk_outer_radius(scene) / scale)
         # Disk orbital sense stays +phi. Negative a/M is a retrograde hole spin.
         disk.corotating(True)
         disk.rMax(rmax)
@@ -1391,12 +1507,13 @@ def _torus_surface_crossing(
 
 
 def _disk_surface_point(scene: Scene, point: np.ndarray) -> np.ndarray:
-    """Place a disk hit on the equatorial disk outside the ISCO."""
+    """Place a disk hit on the equatorial disk between the inner and outer edges."""
     hit = np.asarray(point, dtype=float).copy()
     hit[2] = scene.hole[2]
     rel = hit - scene.hole
     rho = float(math.hypot(rel[0], rel[1]))
     rin = disk_inner_radius(scene)
+    rout = disk_outer_radius(scene)
     if rho < 1e-15:
         hit[0] = scene.hole[0] + rin
         hit[1] = scene.hole[1]
@@ -1404,6 +1521,9 @@ def _disk_surface_point(scene: Scene, point: np.ndarray) -> np.ndarray:
     if rho < rin:
         hit[0] = scene.hole[0] + rel[0] * (rin / rho)
         hit[1] = scene.hole[1] + rel[1] * (rin / rho)
+    elif rho > rout:
+        hit[0] = scene.hole[0] + rel[0] * (rout / rho)
+        hit[1] = scene.hole[1] + rel[1] * (rout / rho)
     return hit
 
 
@@ -1478,6 +1598,159 @@ def _gyoto_frequency_ratio(scene: Scene, hit_xyz, look_direction) -> float:
     return float(nu_obs / nu_em)
 
 
+def _gyoto_photon(gyoto_core, metric, astrobj, coord, scene: Scene, scale: float):
+    photon = gyoto_core.Photon()
+    photon.metric(metric)
+    photon.astrobj(astrobj)
+    photon.initCoord(np.asarray(coord, dtype=float))
+    photon.adaptive(True)
+    photon.deltaMax(0.4)
+    photon.deltaMaxOverR(0.05)
+    photon.tMin(-scene.max_time / scale)
+    return photon
+
+
+def _gyoto_coord_at(photon, index: int) -> np.ndarray:
+    gyoto_core, _ = _gyoto_modules()
+    dest = gyoto_core.vector_double(8)
+    gyoto_core._core.Worldline_getCoord(photon, int(index), dest)
+    return np.array([float(dest[i]) for i in range(8)], dtype=float)
+
+
+def _gyoto_last_coord(photon) -> np.ndarray:
+    """BL 8-coordinate at the end of the backward integration."""
+    imin = int(photon.getImin())
+    imax = int(photon.getImax())
+    if imax < imin:
+        raise RuntimeError("photon has no stored coordinates")
+    first = _gyoto_coord_at(photon, imin)
+    last = _gyoto_coord_at(photon, imax)
+    # The observer starts at t = 0. The integrated end is the earlier coordinate time.
+    return first if float(first[0]) <= float(last[0]) else last
+
+
+def _nudge_past_equator(coord: np.ndarray) -> np.ndarray:
+    """Leave the equatorial plane so the next hit is the following crossing."""
+    nxt = np.asarray(coord, dtype=float).copy()
+    half = 0.5 * math.pi
+    eps = 2.0e-4
+    theta = float(nxt[2])
+    thetadot = float(nxt[6])
+    if abs(theta - half) <= eps:
+        # hit() integrates toward decreasing coordinate time, so dtheta = -thetadot * |dt|.
+        if abs(thetadot) < 1e-14:
+            nxt[2] = half + (eps if theta >= half else -eps)
+        else:
+            nxt[2] = half + (-eps if thetadot > 0.0 else eps)
+    return nxt
+
+
+def _append_path(path: np.ndarray, segment: np.ndarray) -> np.ndarray:
+    if path.size == 0:
+        return np.asarray(segment, dtype=float)
+    segment = np.asarray(segment, dtype=float)
+    if segment.shape[0] == 0:
+        return path
+    if float(np.linalg.norm(segment[0] - path[-1])) <= 1e-9 * max(float(np.linalg.norm(path[-1])), 1.0):
+        segment = segment[1:]
+    if segment.shape[0] == 0:
+        return path
+    return np.vstack([path, segment])
+
+
+def _trace_disk_gyoto(scene: Scene, origin, direction, metric, astrobj, coord, scale: float, record_path: bool) -> RayResult:
+    """Trace a thin-disk ray backward, continuing through the disk while transmittance allows."""
+    gyoto_core, _ = _gyoto_modules()
+    transmit = disk_transmittance(scene)
+    limit = disk_hit_limit(transmit)
+    r_stop = horizon_radius(scene.mass, scene.spin) + HORIZON_EPS_FACTOR * gravitational_radius(scene.mass)
+    hits = []
+    redshifts = []
+    path = np.zeros((0, 3), dtype=float)
+    photon = _gyoto_photon(gyoto_core, metric, astrobj, coord, scene, scale)
+    status = STATUS_MISS
+    last = np.asarray(origin, dtype=float)
+    duplicate_skips = 0
+    remain = 1.0
+
+    while True:
+        data, buf = _gyoto_properties(scene)
+        hit = 0
+        try:
+            hit = int(photon.hit(data))
+        except Exception:
+            hit = 0
+        segment, _times = _photon_world_path(photon, scene)
+        path = _append_path(path, segment)
+        last = path[-1].copy() if path.shape[0] else last
+        if not hit:
+            if scene.mass > 0.0 and float(np.linalg.norm(world_to_hole(scene, last))) <= r_stop:
+                status = STATUS_CAPTURED
+            else:
+                status = STATUS_MISS
+            break
+        impact = buf["impact"]
+        if np.isfinite(impact[9]) and impact[9] < 1e100:
+            position = _disk_surface_point(scene, _bl_to_world(scene, impact[8:12]))
+        else:
+            position = _disk_surface_point(scene, last)
+        if hits and float(np.linalg.norm(position - hits[-1])) <= 1e-4 * max(scale, 1.0):
+            # Restart landed on the same crossing. Step farther across and continue.
+            duplicate_skips += 1
+            if duplicate_skips > 8:
+                status = STATUS_SOURCE
+                break
+            try:
+                nxt = _nudge_past_equator(_gyoto_last_coord(photon))
+                nxt[2] = float(nxt[2]) + (2.0e-4 if float(nxt[2]) >= 0.5 * math.pi else -2.0e-4)
+                metric.nullifyCoord(nxt)
+            except Exception:
+                status = STATUS_SOURCE
+                break
+            if float(nxt[0]) <= -scene.max_time / scale:
+                status = STATUS_SOURCE
+                break
+            photon = _gyoto_photon(gyoto_core, metric, astrobj, nxt, scene, scale)
+            continue
+        duplicate_skips = 0
+        hits.append(position)
+        redshift = float(buf["redshift"][0])
+        if not (np.isfinite(redshift) and redshift > 0.0):
+            redshift = frequency_ratio(scene, position, direction)
+        redshifts.append(float(redshift))
+        if path.shape[0] == 0 or float(np.linalg.norm(path[-1] - position)) > 1e-8 * max(scale, 1.0):
+            path = _append_path(path, position.reshape(1, 3))
+        # Stop once the light still behind the disk, after opacity, is below 10 percent.
+        remain *= float(disk_real_transmittance(scene, position)[0])
+        if remain < DISK_TRANSMIT_STOP or len(hits) >= limit:
+            status = STATUS_SOURCE
+            break
+        try:
+            nxt = _nudge_past_equator(_gyoto_last_coord(photon))
+            metric.nullifyCoord(nxt)
+        except Exception:
+            status = STATUS_SOURCE
+            break
+        if float(nxt[0]) <= -scene.max_time / scale:
+            status = STATUS_SOURCE
+            break
+        photon = _gyoto_photon(gyoto_core, metric, astrobj, nxt, scene, scale)
+
+    if hits:
+        end_status = status
+        status = STATUS_SOURCE
+        position = hits[0]
+        result = RayResult(status, position, path if record_path else position.reshape(1, 3), None, direction.copy(), redshifts[0])
+        result.hits = hits
+        result.hit_redshifts = redshifts
+        result.hit_uv = (float(disk_hit_radius(scene, position)[0]), 0.0)
+        result.end_status = end_status
+        return result
+
+    result = RayResult(status, last.copy(), path if record_path and path.shape[0] else last.reshape(1, 3))
+    return result
+
+
 def trace_ray_gyoto(
     scene: Scene | dict,
     origin: Iterable[float] | None = None,
@@ -1516,6 +1789,8 @@ def trace_ray_gyoto(
     metric.nullifyCoord(coord)
     coord = _normalize_observed_frequency(metric, coord)
     astrobj = _gyoto_astrobj(scene, metric)
+    if scene.source_kind == SOURCE_DISK:
+        return _trace_disk_gyoto(scene, origin, direction, metric, astrobj, coord, scale, record_path)
 
     photon = gyoto_core.Photon()
     photon.metric(metric)

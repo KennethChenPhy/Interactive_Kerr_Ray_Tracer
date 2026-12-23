@@ -1,7 +1,7 @@
 {
   "id": "figure3",
   "name": "Figure 3 thin disk",
-  "description": "Thin disk around a Schwarzschild hole, inclination 70\u00b0, inner edge at the ISCO, seen from 100 gravitational radii. Field of view 18\u00b0 is the Gyoto disk-example value.",
+  "description": "Thin disk around a Schwarzschild hole, inclination 70\u00b0, inner edge at the ISCO and outer edge at 20 times the ISCO, seen from 100 gravitational radii. Field of view 18\u00b0 is the Gyoto disk-example value.",
   "hole": [
     0.0,
     0.0,
@@ -28,7 +28,8 @@
   "source_orbit": false,
   "source_kind": "thin-disk",
   "disk_inner_msun": 6000000.0,
-  "disk_outer_msun": 0.0,
+  "disk_outer_msun": 120000000.0,
+  "disk_transmittance": 0.8,
   "telescope_radius": 100000000.0,
   "source": [
     -1000000000.0,

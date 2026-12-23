@@ -13,6 +13,7 @@ const FIGURE2_TORUS_PHI = 1.57;
 const MIN_TEMPERATURE_K = 1000;
 const MAX_TEMPERATURE_K = 50000;
 const DISK_TRACE_REACH_FACTOR = 40;
+const DISK_OUTER_ISCO_FACTOR = 20;
 
 function iscoRadius(mass, spin) {
   const rg = Math.max(0, Number(mass) || 0);
@@ -46,6 +47,7 @@ const state = {
     source_kind: "torus",
     disk_inner_msun: 0,
     disk_outer_msun: 0,
+    disk_transmittance: 0.8,
     inclination: 66,
     azimuth: 0,
     look_yaw_deg: 0,
@@ -146,7 +148,9 @@ function applyPreset(preset) {
   state.scene.source_orbit = Boolean(preset.source_orbit);
   state.scene.source_kind = preset.source_kind === "thin-disk" ? "thin-disk" : "torus";
   state.scene.disk_inner_msun = Number(preset.disk_inner_msun) || 0;
-  state.scene.disk_outer_msun = 0;
+  state.scene.disk_outer_msun = Number(preset.disk_outer_msun) || 0;
+  const presetTransmit = Number(preset.disk_transmittance);
+  state.scene.disk_transmittance = Number.isFinite(presetTransmit) ? Math.max(0, Math.min(1, presetTransmit)) : 0.8;
   state.scene.hole = [...(preset.hole || [0, 0, 0])];
   state.scene.source_msun = [...(preset.source_msun || defaultSource())];
   state.defaultSource = state.scene.source_msun.slice();
@@ -242,6 +246,7 @@ function applyIscoRadii() {
   const risco = iscoRadius(state.scene.mass, state.scene.spin);
   if (isThinDisk()) {
     state.scene.disk_inner_msun = risco;
+    state.scene.disk_outer_msun = DISK_OUTER_ISCO_FACTOR * risco;
     return;
   }
   placeTorusOnIsco();
@@ -321,6 +326,20 @@ function diskInnerRadius() {
   return iscoRadius(state.scene.mass, state.scene.spin);
 }
 
+function defaultDiskOuterRadius() {
+  const risco = iscoRadius(state.scene.mass, state.scene.spin);
+  const inner = diskInnerRadius();
+  const outer = DISK_OUTER_ISCO_FACTOR * risco;
+  return outer > inner ? outer : inner * 1.001;
+}
+
+function diskOuterRadius() {
+  const stored = Number(state.scene.disk_outer_msun) || 0;
+  const inner = diskInnerRadius();
+  if (stored > inner) return stored;
+  return defaultDiskOuterRadius();
+}
+
 function diskTraceRadius() {
   const mass = Math.max(gravitationalRadius(state.scene.mass), 1);
   return Math.max(DISK_TRACE_REACH_FACTOR * telescopeRadius(), 400 * mass);
@@ -362,18 +381,6 @@ function diskIntensity(radius, mass, spin) {
   return intensity > 0 && Number.isFinite(intensity) ? intensity : 0;
 }
 
-function diskFadeRadius() {
-  const inner = Math.max(diskInnerRadius(), 1e-6);
-  const peak = diskPeakIntensity();
-  let radius = inner * 1.05;
-  for (let i = 0; i < 96; i++) {
-    const next = radius * 1.12;
-    if (diskIntensity(next, state.scene.mass, state.scene.spin) / peak < 1e-3) return next;
-    radius = next;
-  }
-  return radius;
-}
-
 function diskRingGeometry(inner, outer, rgb) {
   const radial = 96;
   const angular = 160;
@@ -410,9 +417,11 @@ function diskRingGeometry(inner, outer, rgb) {
 
 function diskPeakIntensity() {
   const inner = diskInnerRadius();
+  const outer = Math.max(diskOuterRadius(), inner * 1.001);
+  const sampleOuter = Math.min(inner * 40, outer);
   let peak = 0;
   for (let i = 0; i < 256; i++) {
-    const radius = inner * 1.001 * Math.pow(40 / 1.001, i / 255);
+    const radius = inner * 1.001 * Math.pow(sampleOuter / (inner * 1.001), i / 255);
     peak = Math.max(peak, diskIntensity(radius, state.scene.mass, state.scene.spin));
   }
   return peak > 0 ? peak : 1;
@@ -432,6 +441,7 @@ function keepOutsideHorizon() {
   if (!(state.scene.telescope_radius_msun >= minRadius)) state.scene.telescope_radius_msun = minRadius;
   if (isThinDisk()) {
     if (!(diskInnerRadius() >= risco)) state.scene.disk_inner_msun = risco;
+    if (!(diskOuterRadius() > diskInnerRadius())) state.scene.disk_outer_msun = defaultDiskOuterRadius();
     return;
   }
   const src = state.scene.source_msun;
@@ -453,6 +463,10 @@ function syncObjectControls() {
   $("sunDistOut").hidden = disk;
   $("diskInnerLabel").hidden = !disk;
   $("diskInnerOut").hidden = !disk;
+  $("diskOuterLabel").hidden = !disk;
+  $("diskOuterOut").hidden = !disk;
+  $("transmittanceLabel").hidden = !disk;
+  $("transmittanceOut").hidden = !disk;
   $("torusPosition").hidden = disk;
 }
 
@@ -501,7 +515,11 @@ function readControls() {
     if (!orbitChanged) {
       const diskInner = typedNumber("diskInner");
       if (diskInner !== null && diskInner > 0) state.scene.disk_inner_msun = diskInner;
+      const diskOuter = typedNumber("diskOuter");
+      if (diskOuter !== null && diskOuter > 0) state.scene.disk_outer_msun = diskOuter;
     }
+    const transmit = Number($("transmittance").value);
+    state.scene.disk_transmittance = Number.isFinite(transmit) ? Math.max(0, Math.min(1, transmit)) : 0.8;
   }
   state.scene.source_temperature_k = Math.max(MIN_TEMPERATURE_K, Math.min(MAX_TEMPERATURE_K, Number($("temperature").value) || 2000));
   const telescope = typedNumber("telescope");
@@ -569,6 +587,10 @@ function readControls() {
   $("fovOut").textContent = `${state.scene.fov.toFixed(1)}°`;
   writeField("diskInner", diskInnerRadius());
   $("diskInnerOut").textContent = formatQuantity(diskInnerRadius(), "M_☉");
+  writeField("diskOuter", diskOuterRadius());
+  $("diskOuterOut").textContent = formatQuantity(diskOuterRadius(), "M_☉");
+  $("transmittance").value = state.scene.disk_transmittance ?? 0.8;
+  $("transmittanceOut").textContent = Number(state.scene.disk_transmittance ?? 0.8).toFixed(2);
   syncObjectControls();
 }
 
@@ -610,6 +632,10 @@ function writeControls() {
   $("fovOut").textContent = `${Number(state.scene.fov).toFixed(1)}°`;
   $("diskInner").value = diskInnerRadius();
   $("diskInnerOut").textContent = formatQuantity(diskInnerRadius(), "M_☉");
+  $("diskOuter").value = diskOuterRadius();
+  $("diskOuterOut").textContent = formatQuantity(diskOuterRadius(), "M_☉");
+  $("transmittance").value = state.scene.disk_transmittance ?? 0.8;
+  $("transmittanceOut").textContent = Number(state.scene.disk_transmittance ?? 0.8).toFixed(2);
   syncObjectControls();
 }
 
@@ -846,7 +872,8 @@ function snapshotScene(scene, resolution) {
     source_orbit: Boolean(scene.source_orbit),
     source_kind: scene.source_kind === "thin-disk" ? "thin-disk" : "torus",
     disk_inner_msun: Number(scene.disk_inner_msun) || 0,
-    disk_outer_msun: 0,
+    disk_outer_msun: Number(scene.disk_outer_msun) || 0,
+    disk_transmittance: Number.isFinite(Number(scene.disk_transmittance)) ? Math.max(0, Math.min(1, Number(scene.disk_transmittance))) : 0.8,
   };
 }
 
@@ -1371,7 +1398,7 @@ function syncSceneObjects() {
   const sunRgb = currentSourceRgb();
   if (disk) {
     const inner = Math.max(diskInnerRadius(), 1e-6);
-    const outer = Math.max(diskFadeRadius(), inner * 1.05);
+    const outer = Math.max(diskOuterRadius(), inner * 1.05);
     diskMesh.geometry.dispose();
     diskMesh.geometry = diskRingGeometry(inner, outer, sunRgb);
     diskMesh.position.set(...s.hole);
@@ -1426,16 +1453,59 @@ function rayColor(status) {
   return color;
 }
 
+function addBundleLine(points, status) {
+  if (points.length < 2) return;
+  const geom = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: rayColor(status) }));
+  bundleGroup.add(line);
+}
+
+function hitIndexAfter(points, hit, start) {
+  const target = new THREE.Vector3(...hit);
+  let best = Math.max(0, start);
+  let bestDist = Infinity;
+  for (let i = best; i < points.length; i++) {
+    const dist = points[i].distanceToSquared(target);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+    if (dist <= 1e-12) return i;
+  }
+  return best;
+}
+
 function drawBundlePaths(paths) {
   clearBundle();
   const ordered = [...paths].sort((a, b) => Number(a.status === "source") - Number(b.status === "source"));
   for (const path of ordered) {
     const pts = (path.path || []).map((p) => new THREE.Vector3(...p));
-    if (pts.length >= 2) {
-      const geom = new THREE.BufferGeometry().setFromPoints(pts);
-      const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: rayColor(path.status) }));
-      bundleGroup.add(line);
+    if (pts.length < 2) continue;
+    const hits = path.hits || [];
+    const endStatus = path.end_status || path.status;
+    // Up to the first disk hit the ray keeps the disk color.
+    // After each crossing, the stretch until the next disk hit, the hole, or infinity
+    // is recolored by the earlier destiny colors.
+    if (path.status === "source" && hits.length) {
+      const cuts = [];
+      let start = 0;
+      for (const hit of hits) {
+        const index = hitIndexAfter(pts, hit, start);
+        if (index > start) cuts.push(index);
+        start = Math.max(start, index);
+      }
+      if (cuts.length) {
+        addBundleLine(pts.slice(0, cuts[0] + 1), "source");
+        const afterColor = endStatus === "source" ? "source" : endStatus;
+        for (let i = 0; i < cuts.length; i++) {
+          const from = cuts[i];
+          const to = i + 1 < cuts.length ? cuts[i + 1] : pts.length - 1;
+          if (to > from) addBundleLine(pts.slice(from, to + 1), afterColor);
+        }
+        continue;
+      }
     }
+    addBundleLine(pts, path.status);
   }
 }
 
@@ -1558,7 +1628,7 @@ async function boot() {
   loadHubble().catch((err) => setMessage(`Hubble model failed to load: ${err}`));
 }
 
-for (const id of ["mass", "spin", "spinValue", "resolution", "resolutionValue", "sourceSize", "diskInner", "temperature", "telescope", "inclination", "azimuth", "lookYaw", "lookPitch", "fov", "holeX", "holeY", "holeZ", "sourceX", "sourceY", "sourceZ"]) {
+for (const id of ["mass", "spin", "spinValue", "resolution", "resolutionValue", "sourceSize", "diskInner", "diskOuter", "transmittance", "temperature", "telescope", "inclination", "azimuth", "lookYaw", "lookPitch", "fov", "holeX", "holeY", "holeZ", "sourceX", "sourceY", "sourceZ"]) {
   $(id).addEventListener("input", () => {
     if (id === "spin") $("spinValue").value = $("spin").value;
     if (id === "spinValue") {
@@ -1573,7 +1643,7 @@ for (const id of ["mass", "spin", "spinValue", "resolution", "resolutionValue", 
 $("sunDistance").addEventListener("input", () => {
   syncControlsToScene();
 });
-for (const id of ["mass", "spinValue", "resolutionValue", "sourceSize", "diskInner", "telescope", "sunDistance", "holeX", "holeY", "holeZ", "sourceX", "sourceY", "sourceZ"]) {
+for (const id of ["mass", "spinValue", "resolutionValue", "sourceSize", "diskInner", "diskOuter", "telescope", "sunDistance", "holeX", "holeY", "holeZ", "sourceX", "sourceY", "sourceZ"]) {
   $(id).addEventListener("blur", () => {
     readControls();
     writeControls();

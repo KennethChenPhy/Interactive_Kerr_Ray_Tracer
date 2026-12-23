@@ -29,6 +29,7 @@
   "source_kind": "torus",
   "disk_inner_msun": 2320883.0417618873,
   "disk_outer_msun": 0.0,
+  "disk_transmittance": 0.8,
   "telescope_radius": 100000000.0,
   "source": [
     1848.1811586428548,

@@ -337,8 +337,28 @@ __device__ static int segment_disk_hit(
     hity = ay + t * (by - ay);
     hitz = hz;
     double rho = sqrt((hitx - hx) * (hitx - hx) + (hity - hy) * (hity - hy));
-    (void)rout;
-    return (rho >= rin) ? 1 : 0;
+    if (!(rout > rin)) return (rho >= rin) ? 1 : 0;
+    return (rho >= rin && rho <= rout) ? 1 : 0;
+}
+
+__device__ static double disk_opacity_at(
+    double rho,
+    double rin,
+    double rmin,
+    double rmax,
+    int n_opacity,
+    const double *opacity
+) {
+    if (rho < rin || n_opacity < 2 || opacity == nullptr || !(rmax > rmin) || !(rmin > 0.0)) return 0.0;
+    if (rho > rmax) return 0.0;
+    if (rho <= rmin) return opacity[0];
+    if (rho >= rmax) return opacity[n_opacity - 1];
+    double u = log(rho / rmin) / log(rmax / rmin) * (double)(n_opacity - 1);
+    int i = (int)floor(u);
+    if (i < 0) i = 0;
+    if (i > n_opacity - 2) i = n_opacity - 2;
+    double f = u - (double)i;
+    return opacity[i] * (1.0 - f) + opacity[i + 1] * f;
 }
 
 __global__ void kerr_trace_kernel(
@@ -352,12 +372,22 @@ __global__ void kerr_trace_kernel(
     double max_time,
     int orbit,
     double orbit_radius,
+    double transmittance,
+    int max_hits,
+    double disk_rmin,
+    double disk_rmax,
+    int n_opacity,
+    const double *opacity,
     int *status,
     double *hits,
-    double *hit_times
+    double *hit_times,
+    int *hit_counts,
+    double *multi_hits
 ) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
+    if (max_hits < 1) max_hits = 1;
+    hit_counts[i] = 0;
 
     double ox = origins[3 * i + 0];
     double oy = origins[3 * i + 1];
@@ -388,10 +418,14 @@ __global__ void kerr_trace_kernel(
             double ex = ox + dx * max_time;
             double ey = oy + dy * max_time;
             double ez = oz + dz * max_time;
-            if (segment_disk_hit(ox, oy, oz, ex, ey, ez, hx, hy, hz, radius, orbit_radius, px, py, pz)) {
+            if (segment_disk_hit(ox, oy, oz, ex, ey, ez, hx, hy, hz, radius, disk_rmax, px, py, pz)) {
                 hits[3 * i + 0] = px;
                 hits[3 * i + 1] = py;
                 hits[3 * i + 2] = pz;
+                multi_hits[(i * max_hits) * 3 + 0] = px;
+                multi_hits[(i * max_hits) * 3 + 1] = py;
+                multi_hits[(i * max_hits) * 3 + 2] = pz;
+                hit_counts[i] = 1;
                 status[i] = ST_SOURCE;
             } else {
                 hits[3 * i + 0] = ex;
@@ -456,6 +490,9 @@ __global__ void kerr_trace_kernel(
     int captured = 0;
     int done = 0;
     int result = ST_MISS;
+    int hit_count = 0;
+    int disk_armed = 1;
+    double remain = 1.0;
 
     for (int step = 0; step < max_steps; ++step) {
         double r = state[1];
@@ -481,9 +518,11 @@ __global__ void kerr_trace_kernel(
         double rr = sqrt(cx * cx + cy * cy + cz * cz);
 
         if (rr <= rstop) {
-            hits[3 * i + 0] = wx;
-            hits[3 * i + 1] = wy;
-            hits[3 * i + 2] = wz;
+            if (hit_count == 0) {
+                hits[3 * i + 0] = wx;
+                hits[3 * i + 1] = wy;
+                hits[3 * i + 2] = wz;
+            }
             result = ST_CAPTURED;
             captured = 1;
             done = 1;
@@ -491,9 +530,11 @@ __global__ void kerr_trace_kernel(
         }
 
         if (rr > escape_r && rr > prev_r) {
-            hits[3 * i + 0] = wx;
-            hits[3 * i + 1] = wy;
-            hits[3 * i + 2] = wz;
+            if (hit_count == 0) {
+                hits[3 * i + 0] = wx;
+                hits[3 * i + 1] = wy;
+                hits[3 * i + 2] = wz;
+            }
             result = ST_MISS;
             done = 1;
             break;
@@ -502,10 +543,10 @@ __global__ void kerr_trace_kernel(
         double hxhit, hyhit, hzhit;
         int hit = 0;
         double emit_time = 0.0;
-        if (orbit == 2) {
+        if (orbit == 2 && disk_armed) {
             hit = segment_disk_hit(
                 prevx, prevy, prevz, wx, wy, wz,
-                hx, hy, hz, radius, orbit_radius,
+                hx, hy, hz, radius, disk_rmax,
                 hxhit, hyhit, hzhit
             );
         } else if (orbit == 3) {
@@ -517,19 +558,44 @@ __global__ void kerr_trace_kernel(
             );
         }
         if (hit) {
-            hits[3 * i + 0] = hxhit;
-            hits[3 * i + 1] = hyhit;
-            hits[3 * i + 2] = hzhit;
-            hit_times[i] = emit_time;
+            if (hit_count == 0) {
+                hits[3 * i + 0] = hxhit;
+                hits[3 * i + 1] = hyhit;
+                hits[3 * i + 2] = hzhit;
+                hit_times[i] = emit_time;
+            }
+            if (hit_count < max_hits) {
+                int slot = (i * max_hits + hit_count) * 3;
+                multi_hits[slot + 0] = hxhit;
+                multi_hits[slot + 1] = hyhit;
+                multi_hits[slot + 2] = hzhit;
+                hit_count += 1;
+                hit_counts[i] = hit_count;
+            }
             result = ST_SOURCE;
-            done = 1;
-            break;
+            if (orbit != 2) {
+                done = 1;
+                break;
+            }
+            disk_armed = 0;
+            double rho = sqrt((hxhit - hx) * (hxhit - hx) + (hyhit - hy) * (hyhit - hy));
+            double opacity_hit = disk_opacity_at(rho, radius, disk_rmin, disk_rmax, n_opacity, opacity);
+            double real_t = transmittance * (1.0 - opacity_hit);
+            if (real_t < 0.0) real_t = 0.0;
+            remain *= real_t;
+            if (real_t <= 0.0 || remain < 0.1 || hit_count >= max_hits) {
+                done = 1;
+                break;
+            }
         }
+        if (orbit == 2 && !disk_armed && fabs(wz - hz) > 1.0e-3) disk_armed = 1;
 
         if (state[0] <= -max_time + 1e-12) {
-            hits[3 * i + 0] = wx;
-            hits[3 * i + 1] = wy;
-            hits[3 * i + 2] = wz;
+            if (hit_count == 0) {
+                hits[3 * i + 0] = wx;
+                hits[3 * i + 1] = wy;
+                hits[3 * i + 2] = wz;
+            }
             result = ST_MISS;
             done = 1;
             break;
@@ -543,11 +609,14 @@ __global__ void kerr_trace_kernel(
     if (!done) {
         double cx, cy, cz;
         cart_from_bl(state[1], state[2], state[3], cx, cy, cz);
-        hits[3 * i + 0] = cx + hx;
-        hits[3 * i + 1] = cy + hy;
-        hits[3 * i + 2] = cz + hz;
-        result = captured ? ST_CAPTURED : ST_MISS;
+        if (hit_count == 0) {
+            hits[3 * i + 0] = cx + hx;
+            hits[3 * i + 1] = cy + hy;
+            hits[3 * i + 2] = cz + hz;
+        }
+        result = hit_count > 0 ? ST_SOURCE : (captured ? ST_CAPTURED : ST_MISS);
     }
+    if (hit_count > 0) result = ST_SOURCE;
     status[i] = result;
 }
 
@@ -595,16 +664,28 @@ extern "C" int kerr_trace_batch(
     double max_time,
     int orbit,
     double orbit_radius,
+    double transmittance,
+    int max_hits,
+    double disk_rmin,
+    double disk_rmax,
+    int n_opacity,
+    const double *h_opacity,
     int *h_status,
     double *h_hits,
-    double *h_times
+    double *h_times,
+    int *h_hit_counts,
+    double *h_multi_hits
 ) {
     if (n <= 0) return 0;
-    double *d_origins = nullptr, *d_dirs = nullptr, *d_hits = nullptr, *d_times = nullptr;
-    int *d_status = nullptr;
+    if (max_hits < 1) max_hits = 1;
+    double *d_origins = nullptr, *d_dirs = nullptr, *d_hits = nullptr, *d_times = nullptr, *d_multi = nullptr;
+    double *d_opacity = nullptr;
+    int *d_status = nullptr, *d_counts = nullptr;
     size_t vbytes = sizeof(double) * (size_t)n * 3;
     size_t tbytes = sizeof(double) * (size_t)n;
     size_t sbytes = sizeof(int) * (size_t)n;
+    size_t mbytes = sizeof(double) * (size_t)n * (size_t)max_hits * 3;
+    size_t obytes = sizeof(double) * (size_t)(n_opacity > 0 ? n_opacity : 0);
 
     if (cudaMalloc(&d_origins, vbytes) != cudaSuccess) return 1;
     if (cudaMalloc(&d_dirs, vbytes) != cudaSuccess) { cudaFree(d_origins); return 1; }
@@ -616,6 +697,19 @@ extern "C" int kerr_trace_batch(
     }
     if (cudaMalloc(&d_status, sbytes) != cudaSuccess) {
         cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times); return 1;
+    }
+    if (cudaMalloc(&d_counts, sbytes) != cudaSuccess) {
+        cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times); cudaFree(d_status); return 1;
+    }
+    if (cudaMalloc(&d_multi, mbytes) != cudaSuccess) {
+        cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times); cudaFree(d_status); cudaFree(d_counts); return 1;
+    }
+    if (obytes > 0) {
+        if (h_opacity == nullptr || cudaMalloc(&d_opacity, obytes) != cudaSuccess) {
+            cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times);
+            cudaFree(d_status); cudaFree(d_counts); cudaFree(d_multi); return 1;
+        }
+        cudaMemcpy(d_opacity, h_opacity, obytes, cudaMemcpyHostToDevice);
     }
 
     cudaMemcpy(d_origins, h_origins, vbytes, cudaMemcpyHostToDevice);
@@ -636,17 +730,23 @@ extern "C" int kerr_trace_batch(
         h_hole[0], h_hole[1], h_hole[2],
         radius, max_time,
         orbit, orbit_radius,
-        d_status, d_hits, d_times
+        transmittance, max_hits,
+        disk_rmin, disk_rmax, n_opacity, d_opacity,
+        d_status, d_hits, d_times, d_counts, d_multi
     );
     cudaError_t err = cudaDeviceSynchronize();
     if (err != cudaSuccess) {
-        cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times); cudaFree(d_status);
+        cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times);
+        cudaFree(d_status); cudaFree(d_counts); cudaFree(d_multi); cudaFree(d_opacity);
         return 2;
     }
     cudaMemcpy(h_status, d_status, sbytes, cudaMemcpyDeviceToHost);
     cudaMemcpy(h_hits, d_hits, vbytes, cudaMemcpyDeviceToHost);
     cudaMemcpy(h_times, d_times, tbytes, cudaMemcpyDeviceToHost);
+    cudaMemcpy(h_hit_counts, d_counts, sbytes, cudaMemcpyDeviceToHost);
+    cudaMemcpy(h_multi_hits, d_multi, mbytes, cudaMemcpyDeviceToHost);
 
-    cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times); cudaFree(d_status);
+    cudaFree(d_origins); cudaFree(d_dirs); cudaFree(d_hits); cudaFree(d_times);
+    cudaFree(d_status); cudaFree(d_counts); cudaFree(d_multi); cudaFree(d_opacity);
     return 0;
 }

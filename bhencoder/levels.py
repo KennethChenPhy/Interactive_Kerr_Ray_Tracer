@@ -32,7 +32,8 @@ def _figure3_preset() -> dict:
         "name": "Figure 3 thin disk",
         "description": (
             "Thin disk around a Schwarzschild hole, inclination 70°, "
-            "inner edge at the ISCO, seen from 100 gravitational radii. "
+            "inner edge at the ISCO and outer edge at 20 times the ISCO, "
+            "seen from 100 gravitational radii. "
             "Field of view 18° is the Gyoto disk-example value."
         ),
         **scene,
